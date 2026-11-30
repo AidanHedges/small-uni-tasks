@@ -70,7 +70,7 @@ if __name__ == "__main__":
     transactions = True
 
     while transactions:
-        decision = input("\nWould you like to make a deposit [D], withdrawal [W], or exit [E]: ").upper()
+        decision = input("Would you like to make a deposit [D], withdrawal [W], or exit [E]: ").upper()
 
         if decision == "D":
             try:
