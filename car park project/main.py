@@ -1,4 +1,5 @@
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 
 from database import *
@@ -24,7 +25,7 @@ TERMINAL_INDENT = "    "
 active_vehicles = {}
 completed_transactions = []
 spaces = []
-
+vehicle_types = ["Car", "Motorcycle","Bike", "Van", "Truck"] # list of accepted vehicle types, can be expanded if needed
 # function for refreshing the available spaces as is done multiple times
 def refresh_spaces():
     spaces[:] = [
@@ -70,13 +71,18 @@ with app.app_context():
     refresh_spaces()
 
 
+
 def park_car():
-    license_plate = input(f"{TERMINAL_INDENT}Enter the license plate number: ")
-    if not license_plate.isalnum() or len(license_plate) == 0 or license_plate.isspace() or len(license_plate) > 8:
+    license_plate = input(f"{TERMINAL_INDENT}Enter the license plate number: ").upper()
+    if not license_plate.isalnum() or len(license_plate) == 0  or len(license_plate) > 8:
         print(f"{TERMINAL_INDENT}License plate number must be alphanumeric and between 1 and 8 characters long. Please try again.")
         park_car()
         return
-    vehicle_type = input(f"{TERMINAL_INDENT}Enter the vehicle type: ")
+    vehicle_type = input(f"{TERMINAL_INDENT}Enter the vehicle type: ").title()
+    if vehicle_type not in vehicle_types:
+        print(f"{TERMINAL_INDENT}Invalid vehicle type. Please choose from: {', '.join(vehicle_types)}")
+        park_car()
+        return
     if not license_plate:
         print(f"{TERMINAL_INDENT}License plate number cannot be empty. Please try again.")
         park_car()
@@ -90,11 +96,10 @@ def park_car():
         print(f"{TERMINAL_INDENT}You may park in space number: {available_space.space_number}")
         print(f"{TERMINAL_INDENT}This will cost you £8 for the first hour and £2 for every additional hour.")
         user_input = input(f"{TERMINAL_INDENT}Do you want to proceed with parking? [Y/N]: ").capitalize()
-        print(f"{TERMINAL_INDENT}***Parking gate opens ***")
         if user_input.upper() == 'Y':
-            #arrival_time = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+            arrival_time = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
             
-            arrival_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
+            #arrival_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
             try:
                 arrival_time = datetime.strptime(arrival_time, DATETIME_FORMAT)
             except ValueError:
@@ -122,6 +127,7 @@ def park_car():
                 "arrival": car.arrival,
                 "vehicle_type": car.vehicle_type,
             }
+            print(f"{TERMINAL_INDENT}***Parking gate opens ***")
             print(f"{TERMINAL_INDENT}Car with license plate {license_plate} parked in space {available_space.space_number} at {arrival_time}.")
 
         elif user_input.upper() == 'N':
@@ -140,9 +146,9 @@ def remove_car():
     car = db.session.get(Cars, active_vehicle["id"]) if active_vehicle else None
     if car:
         print(f"{TERMINAL_INDENT}Car with license plate {license_plate} is parked in space {car.space_id}.")
-        #departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+        departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
         #
-        departure_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
+        #departure_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
         try:
             departure_time = datetime.strptime(departure_time, DATETIME_FORMAT)
             try:
@@ -153,41 +159,50 @@ def remove_car():
             print(f"{TERMINAL_INDENT}Invalid date and time, or the saved arrival has no date. Use DD-MM-YYYY HH:MM.")
             return
         duration = departure_time - arrival_time
+        
         if duration.total_seconds() < 0:
             print(f"{TERMINAL_INDENT}Departure cannot be before arrival.")
             return
-        complete_hours = int(duration.total_seconds() // 3600)
-        cost = 8 + max(0, complete_hours) * 2
+        billable_hours = ceil(duration.total_seconds() / 3600)
+        cost = 8 + max(0, billable_hours - 1) * 2
         print(f"{TERMINAL_INDENT}Parking duration: {duration}.")
         print(f"{TERMINAL_INDENT}The total cost for parking is: £{cost}")
         user_input = input(f"{TERMINAL_INDENT}Do you want to proceed with payment? [Y/N]: ").capitalize()
-        if user_input == 'Y':
-            space = db.session.get(Spaces, car.space_id)
-            if space is None:
-                print(f"{TERMINAL_INDENT}The car's parking space could not be found.")
-                return
-            space.is_occupied = False
-            car.space_id = None
-            car.payment_status = "paid"
-            car.arrival = arrival_time.strftime(DATETIME_FORMAT)
-            print(f"{TERMINAL_INDENT}***Parking gate opens ***")
+        flag = True
+        while flag == True:
+            if user_input == 'Y':
+                flag = False
+                space = db.session.get(Spaces, car.space_id)
+                if space is None:
+                    print(f"{TERMINAL_INDENT}The car's parking space could not be found.")
+                    return
+                space.is_occupied = False
+                car.space_id = None
+                car.payment_status = "paid"
+                car.arrival = arrival_time.strftime(DATETIME_FORMAT)
+                print(f"{TERMINAL_INDENT}***Parking gate opens ***")
 
-            payment = Recipts(car_id=car.id, amount=cost, timestamp=datetime.now(), arrival_time=arrival_time.strftime(DATETIME_FORMAT), departure_time=departure_time.strftime(DATETIME_FORMAT))
-            db.session.add(payment)
-            db.session.commit()
-            refresh_spaces()
-            active_vehicles.pop(license_plate)
-            completed_transactions.append({
-                "car_id": car.id,
-                "license_plate": license_plate,
-                "amount": payment.amount,
-                "arrival_time": payment.arrival_time,
-                "departure_time": payment.departure_time,
-                "timestamp": payment.timestamp,
-            })
-            print(f"{TERMINAL_INDENT}Car with license plate {license_plate} has been removed from space {space.space_number}, costing £{cost}. Payment recorded.")
-        else:
-            print(f"{TERMINAL_INDENT}Payment cancelled.")
+                payment = Recipts(car_id=car.id, amount=cost, timestamp=datetime.now(), arrival_time=arrival_time.strftime(DATETIME_FORMAT), departure_time=departure_time.strftime(DATETIME_FORMAT))
+                db.session.add(payment)
+                db.session.commit()
+                refresh_spaces()
+                active_vehicles.pop(license_plate)
+                completed_transactions.append({
+                    "car_id": car.id,
+                    "license_plate": license_plate,
+                    "amount": payment.amount,
+                    "arrival_time": payment.arrival_time,
+                    "departure_time": payment.departure_time,
+                    "timestamp": payment.timestamp,
+                })
+                print(f"{TERMINAL_INDENT}Car with license plate {license_plate} has been removed from space {space.space_number}, costing £{cost}. Payment recorded.")
+            
+            elif user_input == 'N':
+                flag = False
+                print(f"{TERMINAL_INDENT}Payment cancelled. Car remains parked.")
+
+            else:
+                print(f"{TERMINAL_INDENT}Invalid input. Please try again.")
     else:
         print(f"{TERMINAL_INDENT}Car not found.")
 
