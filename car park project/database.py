@@ -1,4 +1,3 @@
-
 from datetime import datetime
 import math
 import random
@@ -18,7 +17,7 @@ class Spaces (db.Model):
 
 class Cars(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    license_plate = db.Column(db.String(20), unique=True, nullable=False)
+    license_plate = db.Column(db.String(20), unique=False, nullable=False)
     vehicle_type = db.Column(db.String(20), nullable=True)
     space_id = db.Column(db.Integer, db.ForeignKey('spaces.id'), nullable=True)
     arrival = db.Column(db.String())
