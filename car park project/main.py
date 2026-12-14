@@ -7,16 +7,14 @@ from flask import Flask
 from database import db
 
 
-
+##setting up flask app and database
 app = Flask(__name__)
-
 app.config['SECRET_KEY'] = 'secret_key'
-
 database_path = Path(__file__).resolve().with_name("database.db")
 app.config['SQLALCHEMY_DATABASE_URI'] = f"sqlite:///{database_path.as_posix()}"
-
 db.init_app(app)
 
+## variables for formatting and indentation
 DATE_FORMAT = "%d-%m-%Y"
 DATETIME_FORMAT = f"{DATE_FORMAT} %H:%M"
 DATE_FORMAT_LABEL = "DD-MM-YYYY"
@@ -27,7 +25,7 @@ active_vehicles = {}
 completed_transactions = []
 spaces = []
 
-
+# function for refreshing the available spaces as is done multiple times
 def refresh_spaces():
     spaces[:] = [
         {
@@ -38,7 +36,7 @@ def refresh_spaces():
         for space in Spaces.query.all()
     ]
 
-
+# creating and loading database
 with app.app_context():
     db.create_all()
     load_spaces()
@@ -74,8 +72,8 @@ with app.app_context():
 
 def park_car():
     license_plate = input(f"{TERMINAL_INDENT}Enter the license plate number: ")
-    if license_plate.isalphanumeric() == False:
-        print(f"{TERMINAL_INDENT}License plate number must be alphanumeric. Please try again.")
+    if not license_plate.isalnum() or len(license_plate) == 0 or license_plate.isspace() or len(license_plate) > 8:
+        print(f"{TERMINAL_INDENT}License plate number must be alphanumeric and between 1 and 8 characters long. Please try again.")
         park_car()
         return
     vehicle_type = input(f"{TERMINAL_INDENT}Enter the vehicle type: ")
@@ -94,9 +92,9 @@ def park_car():
         user_input = input(f"{TERMINAL_INDENT}Do you want to proceed with parking? [Y/N]: ").capitalize()
         print(f"{TERMINAL_INDENT}***Parking gate opens ***")
         if user_input.upper() == 'Y':
-            arrival_time = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
-            # this input isnt validated as tests will not enter invalid inputs
-            #arrival_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
+            #arrival_time = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+            
+            arrival_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
             try:
                 arrival_time = datetime.strptime(arrival_time, DATETIME_FORMAT)
             except ValueError:
@@ -142,9 +140,9 @@ def remove_car():
     car = db.session.get(Cars, active_vehicle["id"]) if active_vehicle else None
     if car:
         print(f"{TERMINAL_INDENT}Car with license plate {license_plate} is parked in space {car.space_id}.")
-        departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
-        # this input isnt validated as tests will not enter invalid inputs
-        #departure_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
+        #departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+        #
+        departure_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
         try:
             departure_time = datetime.strptime(departure_time, DATETIME_FORMAT)
             try:
