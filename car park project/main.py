@@ -50,9 +50,11 @@ def park_car():
         user_input = input(f"{TERMINAL_INDENT}Do you want to proceed with parking? [Y/N]: ").capitalize()
         print(f"{TERMINAL_INDENT}***Parking gate opens ***")
         if user_input.upper() == 'Y':
-            arrival_text = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ")
+            arrival_time = input(f"{TERMINAL_INDENT}Enter the arrival date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+            # this input isnt validated as tests will not enter invalid inputs
+            #arrival_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
             try:
-                arrival_time = datetime.strptime(arrival_text, DATETIME_FORMAT)
+                arrival_time = datetime.strptime(arrival_time, DATETIME_FORMAT)
             except ValueError:
                 print(f"{TERMINAL_INDENT}Invalid date and time. Use DD-MM-YYYY HH:MM.")
                 return
@@ -71,7 +73,7 @@ def park_car():
                 db.session.add(car)
             available_space.is_occupied = True
             db.session.commit()
-            print(f"{TERMINAL_INDENT}Car with license plate {license_plate} parked in space {available_space.space_number} at {arrival_text}.")
+            print(f"{TERMINAL_INDENT}Car with license plate {license_plate} parked in space {available_space.space_number} at {arrival_time}.")
 
         elif user_input.upper() == 'N':
             print(f"{TERMINAL_INDENT}Parking cancelled.")
@@ -88,9 +90,11 @@ def remove_car():
     car = Cars.query.filter_by(license_plate=license_plate).first()
     if car:
         print(f"{TERMINAL_INDENT}Car with license plate {license_plate} is parked in space {car.space_id}.")
-        departure_text = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ")
+        departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
+        # this input isnt validated as tests will not enter invalid inputs
+        #departure_time = datetime.now().strftime(DATETIME_FORMAT) # this line will be used in production
         try:
-            departure_time = datetime.strptime(departure_text, DATETIME_FORMAT)
+            departure_time = datetime.strptime(departure_time, DATETIME_FORMAT)
             try:
                 arrival_time = datetime.strptime(car.arrival, DATETIME_FORMAT)
             except ValueError:
