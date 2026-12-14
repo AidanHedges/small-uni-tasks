@@ -27,10 +27,12 @@ class Cars(db.Model):
     def __repr__(self):
         return f'<Car {self.license_plate}>'
 
-class Payments(db.Model):
+class Recipts(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     car_id = db.Column(db.Integer, db.ForeignKey('cars.id'), nullable=False)
     amount = db.Column(db.Float, nullable=False)
+    arrival_time = db.Column(db.String(), nullable=False)
+    departure_time = db.Column(db.String(), nullable=False)
     timestamp = db.Column(db.DateTime, default=datetime.now)
 
 def load_spaces():
@@ -43,6 +45,7 @@ def load_spaces():
 
 
 #### pre written function to fill spaces with cars for testing purposes: found code online and dont fully understand it but it works so im happy with that.
+# wont be used in production, just for testing purposes
     spaces = Spaces.query.all()
     if spaces and Cars.query.count() == 0:
         for space in spaces:

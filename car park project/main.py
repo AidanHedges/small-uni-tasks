@@ -4,9 +4,6 @@ from pathlib import Path
 from database import *
 from flask import Flask
 
-from sqlalchemy import func
-
-
 from database import db
 
 
@@ -26,23 +23,51 @@ DATE_FORMAT_LABEL = "DD-MM-YYYY"
 LEGACY_DATETIME_FORMAT = "%Y-%m-%d %H:%M"
 TERMINAL_INDENT = "    "
 
+active_vehicles = {}
+completed_transactions = []
 
 with app.app_context():
     db.create_all()
     load_spaces()
+    active_vehicles.update({
+        car.license_plate: {
+            "id": car.id,
+            "space_id": car.space_id,
+            "arrival": car.arrival,
+            "vehicle_type": car.vehicle_type,
+        }
+        for car in Cars.query.filter(Cars.space_id.is_not(None)).all()
+    })
+    for receipt, license_plate in (
+        db.session.query(Recipts, Cars.license_plate)
+        .join(Cars, Recipts.car_id == Cars.id)
+        .all()
+    ):
+        completed_transactions.append({
+            "car_id": receipt.car_id,
+            "license_plate": license_plate,
+            "amount": receipt.amount,
+            "arrival_time": receipt.arrival_time,
+            "departure_time": receipt.departure_time,
+            "timestamp": receipt.timestamp,
+        })
 
 
 def park_car():
     license_plate = input(f"{TERMINAL_INDENT}Enter the license plate number: ")
+    if license_plate.isalphanumeric() == False:
+        print(f"{TERMINAL_INDENT}License plate number must be alphanumeric. Please try again.")
+        park_car()
+        return
     vehicle_type = input(f"{TERMINAL_INDENT}Enter the vehicle type: ")
     if not license_plate:
         print(f"{TERMINAL_INDENT}License plate number cannot be empty. Please try again.")
         park_car()
         return
-    existing_car = Cars.query.filter_by(license_plate=license_plate).first()
-    if existing_car and existing_car.space_id is not None:
+    if license_plate in active_vehicles:
         print(f"{TERMINAL_INDENT}Car with this license plate is already parked.")
         return
+    existing_car = Cars.query.filter_by(license_plate=license_plate).first()
     available_space = Spaces.query.filter_by(is_occupied=False).first()
     if available_space:
         print(f"{TERMINAL_INDENT}You may park in space number: {available_space.space_number}")
@@ -73,6 +98,12 @@ def park_car():
                 db.session.add(car)
             available_space.is_occupied = True
             db.session.commit()
+            active_vehicles[license_plate] = {
+                "id": car.id,
+                "space_id": car.space_id,
+                "arrival": car.arrival,
+                "vehicle_type": car.vehicle_type,
+            }
             print(f"{TERMINAL_INDENT}Car with license plate {license_plate} parked in space {available_space.space_number} at {arrival_time}.")
 
         elif user_input.upper() == 'N':
@@ -87,7 +118,8 @@ def park_car():
 
 def remove_car():
     license_plate = input(f"{TERMINAL_INDENT}Enter the license plate number of the car to remove: ")
-    car = Cars.query.filter_by(license_plate=license_plate).first()
+    active_vehicle = active_vehicles.get(license_plate)
+    car = db.session.get(Cars, active_vehicle["id"]) if active_vehicle else None
     if car:
         print(f"{TERMINAL_INDENT}Car with license plate {license_plate} is parked in space {car.space_id}.")
         departure_time = input(f"{TERMINAL_INDENT}Enter the departure date and time (DD-MM-YYYY HH:MM): ") # this is used for testing purposes
@@ -107,7 +139,7 @@ def remove_car():
             print(f"{TERMINAL_INDENT}Departure cannot be before arrival.")
             return
         complete_hours = int(duration.total_seconds() // 3600)
-        cost = 8 + max(0, complete_hours - 1) * 2
+        cost = 8 + max(0, complete_hours) * 2
         print(f"{TERMINAL_INDENT}Parking duration: {duration}.")
         print(f"{TERMINAL_INDENT}The total cost for parking is: £{cost}")
         user_input = input(f"{TERMINAL_INDENT}Do you want to proceed with payment? [Y/N]: ").capitalize()
@@ -122,9 +154,18 @@ def remove_car():
             car.arrival = arrival_time.strftime(DATETIME_FORMAT)
             print(f"{TERMINAL_INDENT}***Parking gate opens ***")
 
-            payment = Payments(car_id=car.id, amount=cost, timestamp=departure_time)
+            payment = Recipts(car_id=car.id, amount=cost, timestamp=datetime.now(), arrival_time=arrival_time.strftime(DATETIME_FORMAT), departure_time=departure_time.strftime(DATETIME_FORMAT))
             db.session.add(payment)
             db.session.commit()
+            active_vehicles.pop(license_plate)
+            completed_transactions.append({
+                "car_id": car.id,
+                "license_plate": license_plate,
+                "amount": payment.amount,
+                "arrival_time": payment.arrival_time,
+                "departure_time": payment.departure_time,
+                "timestamp": payment.timestamp,
+            })
             print(f"{TERMINAL_INDENT}Car with license plate {license_plate} has been removed from space {space.space_number}, costing £{cost}. Payment recorded.")
         else:
             print(f"{TERMINAL_INDENT}Payment cancelled.")
@@ -141,6 +182,18 @@ def view_available_spaces():
     else:
         print(f"{TERMINAL_INDENT}No available spaces.")
 
+def view_occupancy():
+    if active_vehicles:
+        print(f"{TERMINAL_INDENT}Occupied spaces:")
+        for license_plate, vehicle in active_vehicles.items():
+            space = db.session.get(Spaces, vehicle["space_id"])
+            if space:
+                print(f"{TERMINAL_INDENT * 2}Space number: {space.space_number}, Car license plate: {license_plate}, Arrival time: {vehicle['arrival']}")
+            else:
+                print(f"{TERMINAL_INDENT * 2}No space found for car: {license_plate}.")
+    else:
+        print(f"{TERMINAL_INDENT}No occupied spaces.")
+
 def view_daily_report():
     day = input(f"{TERMINAL_INDENT}Enter the date for the report ({DATE_FORMAT_LABEL}): ")
     try:
@@ -149,14 +202,33 @@ def view_daily_report():
         print(f"{TERMINAL_INDENT}Invalid date format. Please use DD-MM-YYYY.")
         return
 
-    db.session.expire_all()  # Clear the session to ensure fresh data is fetched
-    daily_payments = Payments.query.filter(func.date(Payments.timestamp) == report_date).all()
-    total_revenue = sum(payment.amount for payment in daily_payments)
+    daily_payments = [
+        transaction
+        for transaction in completed_transactions
+        if transaction["timestamp"].date() == report_date
+    ]
+    total_revenue = sum(transaction["amount"] for transaction in daily_payments)
+    average_duration = None
+    if daily_payments:
+        total_duration = sum(
+            (
+                datetime.strptime(transaction["departure_time"], DATETIME_FORMAT)
+                - datetime.strptime(transaction["arrival_time"], DATETIME_FORMAT)
+            ).total_seconds()
+            for transaction in daily_payments
+        )
+        average_duration = total_duration / len(daily_payments)
+        average_duration_hours = int(average_duration // 3600)
+        average_duration_minutes = int((average_duration % 3600) // 60)
+        print(f"{TERMINAL_INDENT}Average parking duration: {average_duration_hours} hours and {average_duration_minutes} minutes.")
 
     print(f"{TERMINAL_INDENT}Daily Report for {report_date.strftime(DATE_FORMAT)}:")
     print(f"{TERMINAL_INDENT}Total revenue: £{total_revenue}")
-    for payment in daily_payments:
-        print(f"{TERMINAL_INDENT * 2}Car ID: {payment.car_id}, Amount: £{payment.amount}")
+    for transaction in daily_payments:
+        print(
+            f"{TERMINAL_INDENT * 2}Car: {transaction['license_plate']}, "
+            f"Amount: £{transaction['amount']}"
+        )
 
 with app.app_context():
     function = True
@@ -166,10 +238,11 @@ with app.app_context():
         print(f"{TERMINAL_INDENT}1. Park a car")
         print(f"{TERMINAL_INDENT}2. Remove a car")
         print(f"{TERMINAL_INDENT}3. View available spaces")
-        print(f"{TERMINAL_INDENT}4. View Daily Report")
-        print(f"{TERMINAL_INDENT}5. Exit")
+        print(f"{TERMINAL_INDENT}4. View Occupancy")
+        print(f"{TERMINAL_INDENT}5. View Daily Report")
+        print(f"{TERMINAL_INDENT}6. Exit")
 
-        choice = input(f"\n{TERMINAL_INDENT}Enter your choice (1-5): ")
+        choice = input(f"\n{TERMINAL_INDENT}Enter your choice (1-6): ")
         if choice == '1':
             park_car()
         elif choice == '2':
@@ -177,8 +250,10 @@ with app.app_context():
         elif choice == '3':
             view_available_spaces()
         elif choice == '4':
-            view_daily_report()
+            view_occupancy()
         elif choice == '5':
+            view_daily_report()
+        elif choice == '6':
             print(f"{TERMINAL_INDENT}Exiting the system.")
             function = False
         else:
