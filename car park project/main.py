@@ -25,6 +25,19 @@ TERMINAL_INDENT = "    "
 
 active_vehicles = {}
 completed_transactions = []
+spaces = []
+
+
+def refresh_spaces():
+    spaces[:] = [
+        {
+            "id": space.id,
+            "space_number": space.space_number,
+            "is_occupied": space.is_occupied,
+        }
+        for space in Spaces.query.all()
+    ]
+
 
 with app.app_context():
     db.create_all()
@@ -55,6 +68,8 @@ with app.app_context():
             "departure_time": receipt.departure_time,
             "timestamp": receipt.timestamp,
         })
+
+    refresh_spaces()
 
 
 def park_car():
@@ -102,6 +117,7 @@ def park_car():
                 db.session.add(car)
             available_space.is_occupied = True
             db.session.commit()
+            refresh_spaces()
             active_vehicles[license_plate] = {
                 "id": car.id,
                 "space_id": car.space_id,
@@ -161,6 +177,7 @@ def remove_car():
             payment = Recipts(car_id=car.id, amount=cost, timestamp=datetime.now(), arrival_time=arrival_time.strftime(DATETIME_FORMAT), departure_time=departure_time.strftime(DATETIME_FORMAT))
             db.session.add(payment)
             db.session.commit()
+            refresh_spaces()
             active_vehicles.pop(license_plate)
             completed_transactions.append({
                 "car_id": car.id,
@@ -178,19 +195,15 @@ def remove_car():
 
 
 def view_available_spaces():
-    available_spaces = Spaces.query.filter_by(is_occupied=False).all()
-    if available_spaces:
-        print(f"{TERMINAL_INDENT}Available spaces:")
-        for space in available_spaces:
-            print(f"{TERMINAL_INDENT * 2}Space number: {space.space_number}")
-            
-    else:
-        print(f"{TERMINAL_INDENT}No available spaces.")
+    for space in spaces:
+        if not space["is_occupied"]:
+            print(f"{TERMINAL_INDENT}Space number: {space['space_number']} is available.")
+
+
 
 def view_occupancy():
     if active_vehicles:
         print(f"{TERMINAL_INDENT}Currently occupied spaces:")
-        #print(active_vehicles)
         for space in active_vehicles.values():
             space_number = Spaces.query.get(space["space_id"]).space_number if space["space_id"] else "Unknown"
             print(f"{TERMINAL_INDENT * 2}Space number: {space_number}, License plate: {list(active_vehicles.keys())[list(active_vehicles.values()).index(space)]}, Arrival: {space['arrival']}, Vehicle type: {space['vehicle_type']}")
