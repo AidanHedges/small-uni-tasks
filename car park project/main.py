@@ -29,15 +29,19 @@ completed_transactions = []
 with app.app_context():
     db.create_all()
     load_spaces()
-    active_vehicles.update({
-        car.license_plate: {
+
+#Loads currently parked vehicles from database into active_vehicles for qucik access
+    for car in Cars.query.filter(Cars.space_id.is_not(None)).all():
+        active_vehicles[car.license_plate] = {
             "id": car.id,
             "space_id": car.space_id,
+            "space_number": Spaces.query.get(car.space_id).space_number if car.space_id else None,
             "arrival": car.arrival,
             "vehicle_type": car.vehicle_type,
         }
-        for car in Cars.query.filter(Cars.space_id.is_not(None)).all()
-    })
+
+
+#loads completed transactions from database into completed_transactions for quick access
     for receipt, license_plate in (
         db.session.query(Recipts, Cars.license_plate)
         .join(Cars, Recipts.car_id == Cars.id)
@@ -179,18 +183,17 @@ def view_available_spaces():
         print(f"{TERMINAL_INDENT}Available spaces:")
         for space in available_spaces:
             print(f"{TERMINAL_INDENT * 2}Space number: {space.space_number}")
+            
     else:
         print(f"{TERMINAL_INDENT}No available spaces.")
 
 def view_occupancy():
     if active_vehicles:
-        print(f"{TERMINAL_INDENT}Occupied spaces:")
-        for license_plate, vehicle in active_vehicles.items():
-            space = db.session.get(Spaces, vehicle["space_id"])
-            if space:
-                print(f"{TERMINAL_INDENT * 2}Space number: {space.space_number}, Car license plate: {license_plate}, Arrival time: {vehicle['arrival']}")
-            else:
-                print(f"{TERMINAL_INDENT * 2}No space found for car: {license_plate}.")
+        print(f"{TERMINAL_INDENT}Currently occupied spaces:")
+        #print(active_vehicles)
+        for space in active_vehicles.values():
+            space_number = Spaces.query.get(space["space_id"]).space_number if space["space_id"] else "Unknown"
+            print(f"{TERMINAL_INDENT * 2}Space number: {space_number}, License plate: {list(active_vehicles.keys())[list(active_vehicles.values()).index(space)]}, Arrival: {space['arrival']}, Vehicle type: {space['vehicle_type']}")
     else:
         print(f"{TERMINAL_INDENT}No occupied spaces.")
 
